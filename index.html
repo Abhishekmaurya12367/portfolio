@@ -97,7 +97,7 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
   const isPaused = () => reduced.matches || document.documentElement.dataset.fx === 'off';
   let W = 0, H = 0, D = 1, last = 0, raf = 0, visible = true;
   let px = 0, py = 0, tx = 0, ty = 0, scrollFrac = 0, tScroll = 0, nitro = 0, lastScrollY = 0;
-  let sparks = [], shapes = [], streaks = [], pulses = [], towers = [], stars = [], cars = [], exhaust = [], drones = [];
+  let sparks = [], shapes = [], streaks = [], pulses = [], towers = [], stars = [], cars = [], exhaust = [], drones = [], stalls = [], crowd = [];
 
   function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -179,6 +179,62 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
       { x: W * 0.82, y: H * 0.25, dir: -1, speed: 68, size: 9, ph: 2.1, col: '140,157,255' },
       { x: W * 0.55, y: H * 0.12, dir: 1, speed: 40, size: 7.5, ph: 4.3, col: '168,110,255' }
     ];
+
+    const stallCols = [
+      { col: '251,191,36', trim: '255,95,155' },
+      { col: '120,232,190', trim: '56,189,248' },
+      { col: '255,95,155', trim: '251,191,36' },
+      { col: '56,189,248', trim: '168,110,255' },
+      { col: '168,110,255', trim: '120,232,190' }
+    ];
+    const stallUs = W < 680 ? [0.16, 0.50, 0.84] : [0.09, 0.28, 0.50, 0.72, 0.91];
+    stalls = stallUs.map((u, i) => ({
+      u,
+      w: rand(68, 86),
+      h: rand(44, 54),
+      col: stallCols[i % stallCols.length].col,
+      trim: stallCols[i % stallCols.length].trim,
+      ph: rand(0, Math.PI * 2)
+    }));
+
+    const personCols = ['251,191,36', '120,232,190', '255,95,155', '94,163,255', '186,130,255', '248,250,252'];
+    crowd = [];
+    stalls.forEach((st, si) => {
+      const cluster = W < 680 ? 5 : 6;
+      for (let k = 0; k < cluster; k++) {
+        const offset = (k - (cluster - 1) / 2) * 14 + rand(-5, 5);
+        crowd.push({
+          mode: 'buyer',
+          stallIdx: si,
+          offset,
+          x: st.u * W + offset,
+          dir: offset > 4 ? -1 : 1,
+          speed: 0,
+          h: rand(17, 23),
+          col: personCols[(si + k) % personCols.length],
+          bag: Math.random() > 0.35,
+          lantern: Math.random() > 0.72,
+          ph: rand(0, Math.PI * 2)
+        });
+      }
+    });
+    const strollers = W < 680 ? 5 : 10;
+    for (let i = 0; i < strollers; i++) {
+      const dir = i % 2 === 0 ? 1 : -1;
+      crowd.push({
+        mode: 'stroll',
+        stallIdx: -1,
+        offset: 0,
+        x: rand(0, W),
+        dir,
+        speed: rand(18, 36),
+        h: rand(16, 22),
+        col: personCols[i % personCols.length],
+        bag: Math.random() > 0.4,
+        lantern: Math.random() > 0.78,
+        ph: rand(0, Math.PI * 2)
+      });
+    }
   }
 
   function resize() {
@@ -420,6 +476,50 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
         ctx.fillRect(x - tw.w * 0.14, by, tw.w * 0.28, 2.5);
       }
     }
+
+    // Distant rotating Mela Ferris Wheel in the skyline
+    const fwR = Math.min(54, H * 0.085);
+    const fwX = W * 0.88 + px * 20;
+    const fwY = horizon - fwR * 1.05;
+    const fwCol = light ? '8,121,91' : '251,191,36';
+    const fwSpin = time * 0.00032;
+
+    ctx.save();
+    ctx.strokeStyle = light ? 'rgba(20,45,65,0.45)' : 'rgba(140,157,255,0.35)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(fwX - fwR * 0.55, horizon);
+    ctx.lineTo(fwX, fwY);
+    ctx.lineTo(fwX + fwR * 0.55, horizon);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(${fwCol},${light ? 0.48 : 0.42})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(fwX, fwY, fwR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(fwX, fwY, fwR * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const gCols = ['251,191,36', '120,232,190', '255,95,155', '94,163,255'];
+    for (let k = 0; k < 12; k++) {
+      const a = fwSpin + k * (Math.PI / 6);
+      const gx = fwX + Math.cos(a) * fwR;
+      const gy = fwY + Math.sin(a) * fwR;
+      ctx.strokeStyle = `rgba(${fwCol},0.22)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(fwX, fwY);
+      ctx.lineTo(gx, gy);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(${gCols[k % gCols.length]},${light ? 0.85 : 0.9})`;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawGridFloor(time, horizon, cx) {
@@ -1129,6 +1229,200 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
     }
   }
 
+  function drawMelaCrowd(dt, time) {
+    const light = isLight();
+    const baseScale = Math.max(0.75, Math.min(1.08, W / 1280));
+    const groundY = H - 6;
+    const parallax = px * 16;
+
+    // Subtle promenade platform edge at bottom
+    const prom = ctx.createLinearGradient(0, groundY - 38 * baseScale, 0, H);
+    prom.addColorStop(0, 'rgba(8,14,28,0)');
+    prom.addColorStop(0.55, light ? 'rgba(22,48,68,0.22)' : 'rgba(6,10,22,0.72)');
+    prom.addColorStop(1, light ? 'rgba(18,38,56,0.45)' : 'rgba(4,7,14,0.96)');
+    ctx.fillStyle = prom;
+    ctx.fillRect(0, groundY - 38 * baseScale, W, 46 * baseScale);
+
+    // Festive mela fairy-light garlands between stalls
+    for (let i = 0; i < stalls.length - 1; i++) {
+      const a = stalls[i], b = stalls[i + 1];
+      const ax = a.u * W + parallax + a.w * baseScale * 0.45;
+      const bx = b.u * W + parallax - b.w * baseScale * 0.45;
+      const ay = groundY - a.h * baseScale * 0.85;
+      const by = groundY - b.h * baseScale * 0.85;
+      const midX = (ax + bx) * 0.5;
+      const sagY = Math.max(ay, by) + 16 * baseScale;
+
+      ctx.strokeStyle = light ? 'rgba(20,45,65,0.28)' : 'rgba(251,191,36,0.24)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(midX, sagY, bx, by);
+      ctx.stroke();
+
+      const bulbs = 7;
+      for (let k = 1; k < bulbs; k++) {
+        const t = k / bulbs;
+        const it = 1 - t;
+        const fx = it * it * ax + 2 * it * t * midX + t * t * bx;
+        const fy = it * it * ay + 2 * it * t * sagY + t * t * by;
+        const tw = 0.55 + 0.45 * Math.sin(time * 0.005 + i * 2 + k * 1.1);
+        const bCol = k % 3 === 0 ? '251,191,36' : (k % 2 === 0 ? '255,95,155' : '120,232,190');
+        ctx.fillStyle = `rgba(${bCol},${(light ? 0.65 : 0.85) * tw})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.9 * baseScale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Purchasing stalls / Mela booths
+    for (let i = 0; i < stalls.length; i++) {
+      const st = stalls[i];
+      const sx = st.u * W + parallax;
+      const sw = st.w * baseScale;
+      const sh = st.h * baseScale;
+      const topY = groundY - sh;
+      const counterY = groundY - sh * 0.36;
+
+      // Warm mela stall glow spilling onto crowd & boardwalk
+      const glow = ctx.createRadialGradient(sx, topY + sh * 0.45, 4, sx, groundY - sh * 0.2, sw * 1.15);
+      glow.addColorStop(0, `rgba(${st.col},${light ? 0.24 : 0.32})`);
+      glow.addColorStop(0.55, `rgba(${st.trim},${light ? 0.10 : 0.12})`);
+      glow.addColorStop(1, `rgba(${st.col},0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sx, groundY - sh * 0.25, sw * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stall back frame & illuminated interior
+      ctx.fillStyle = light ? 'rgba(20,40,58,0.82)' : 'rgba(10,17,32,0.90)';
+      ctx.fillRect(sx - sw * 0.44, topY + 10 * baseScale, sw * 0.88, sh - 10 * baseScale);
+
+      // Vendor silhouette inside stall
+      const vx = sx + Math.sin(time * 0.0014 + st.ph) * 4 * baseScale;
+      ctx.fillStyle = light ? 'rgba(15,32,48,0.92)' : 'rgba(225,245,255,0.34)';
+      ctx.beginPath();
+      ctx.arc(vx, counterY - 12 * baseScale, 3.3 * baseScale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(vx - 4 * baseScale, counterY - 8 * baseScale, 8 * baseScale, 9 * baseScale);
+
+      // Counter & tiny glowing goods for purchase
+      ctx.fillStyle = light ? 'rgba(14,30,45,0.92)' : 'rgba(16,28,48,0.96)';
+      ctx.fillRect(sx - sw * 0.48, counterY, sw * 0.96, groundY - counterY);
+      ctx.strokeStyle = `rgba(${st.col},0.85)`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(sx - sw * 0.48, counterY);
+      ctx.lineTo(sx + sw * 0.48, counterY);
+      ctx.stroke();
+
+      for (let g = -2; g <= 2; g++) {
+        ctx.fillStyle = g % 2 === 0 ? `rgba(${st.col},0.9)` : `rgba(${st.trim},0.9)`;
+        ctx.fillRect(sx + g * 9 * baseScale - 2 * baseScale, counterY - 4 * baseScale, 4 * baseScale, 4 * baseScale);
+      }
+
+      // Striped festive awning canopy
+      const stripes = 6;
+      const awW = sw * 1.06;
+      const awL = sx - awW * 0.5;
+      const awH = 12 * baseScale;
+      for (let s = 0; s < stripes; s++) {
+        const x0 = awL + (s / stripes) * awW;
+        const segW = awW / stripes;
+        ctx.fillStyle = s % 2 === 0 ? `rgba(${st.col},${light ? 0.88 : 0.85})` : `rgba(${st.trim},${light ? 0.82 : 0.78})`;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 2 * baseScale, topY);
+        ctx.lineTo(x0 + segW - 2 * baseScale, topY);
+        ctx.lineTo(x0 + segW, topY + awH);
+        ctx.lineTo(x0, topY + awH);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Hanging stall lanterns
+      for (const lx of [sx - sw * 0.40, sx + sw * 0.40]) {
+        const ly = topY + awH + 4 * baseScale;
+        ctx.fillStyle = `rgba(${st.col},0.95)`;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 2.3 * baseScale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Update & draw people gathered for purchasing + strolling shoppers
+    if (!isPaused()) {
+      for (const p of crowd) {
+        if (p.mode === 'stroll') {
+          p.x += p.dir * p.speed * dt;
+          if (p.dir > 0 && p.x > W + 30) p.x = -30;
+          if (p.dir < 0 && p.x < -30) p.x = W + 30;
+        }
+      }
+    }
+
+    for (const p of crowd) {
+      const pxPos = p.mode === 'buyer'
+        ? stalls[p.stallIdx].u * W + parallax + p.offset * baseScale + Math.sin(time * 0.0018 + p.ph) * 2.2
+        : p.x + parallax * 0.7;
+      const ph = p.h * baseScale;
+      const bob = p.mode === 'stroll'
+        ? Math.abs(Math.sin(time * 0.009 + p.ph)) * 1.6 * baseScale
+        : Math.sin(time * 0.003 + p.ph) * 0.7 * baseScale;
+      const footY = groundY;
+      const headY = footY - ph - bob;
+      const stride = p.mode === 'stroll' ? Math.sin(time * 0.009 + p.ph) * 3.4 * baseScale : 0;
+
+      // Ground shadow
+      ctx.fillStyle = light ? 'rgba(10,25,40,0.22)' : 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(pxPos, footY, 4.5 * baseScale, 1.6 * baseScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Legs
+      ctx.strokeStyle = light ? 'rgba(18,35,52,0.86)' : 'rgba(12,20,36,0.95)';
+      ctx.lineWidth = 2.1 * baseScale;
+      ctx.beginPath();
+      ctx.moveTo(pxPos - 1.5 * baseScale, footY - ph * 0.36 - bob);
+      ctx.lineTo(pxPos - 1.5 * baseScale + stride, footY);
+      ctx.moveTo(pxPos + 1.5 * baseScale, footY - ph * 0.36 - bob);
+      ctx.lineTo(pxPos + 1.5 * baseScale - stride, footY);
+      ctx.stroke();
+
+      // Torso / festive outfit
+      ctx.fillStyle = light ? `rgba(22,42,60,0.88)` : `rgba(14,22,40,0.96)`;
+      ctx.strokeStyle = `rgba(${p.col},${light ? 0.85 : 0.78})`;
+      ctx.lineWidth = 1.1;
+      const tw = 7.2 * baseScale, th = ph * 0.45, tx0 = pxPos - tw * 0.5, ty0 = headY + 4.4 * baseScale;
+      ctx.fillRect(tx0, ty0, tw, th);
+      ctx.strokeRect(tx0, ty0, tw, th);
+
+      // Head
+      ctx.fillStyle = light ? 'rgba(20,38,54,0.92)' : `rgba(${p.col},0.85)`;
+      ctx.beginPath();
+      ctx.arc(pxPos, headY + 2.2 * baseScale, 2.5 * baseScale, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Purchasing shopping bag or warm glowing lantern in hand
+      if (p.bag) {
+        const bx = pxPos + p.dir * 4.4 * baseScale;
+        const by = footY - ph * 0.30 - bob;
+        ctx.fillStyle = `rgba(${p.col},0.9)`;
+        ctx.fillRect(bx - 2 * baseScale, by, 4 * baseScale, 4.5 * baseScale);
+      }
+      if (p.lantern) {
+        const lx = pxPos - p.dir * 4.5 * baseScale;
+        const ly = headY + 7 * baseScale;
+        const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, 8 * baseScale);
+        lg.addColorStop(0, 'rgba(255,235,160,0.95)');
+        lg.addColorStop(1, 'rgba(251,191,36,0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 8 * baseScale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
   function render(ts, dt) {
     ctx.clearRect(0, 0, W, H);
     const horizon = H * 0.62 - scrollFrac * 36 + py * 12;
@@ -1137,6 +1431,7 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
     drawSkyline(ts, horizon);
     drawGridFloor(ts, horizon, cx);
     drawBridgeAndCars(dt, ts, horizon, cx);
+    drawMelaCrowd(dt, ts);
     drawPolyhedraAndHUD(ts);
     updateAndDrawParticles(dt, ts);
   }
