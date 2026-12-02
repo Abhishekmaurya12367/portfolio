@@ -94,9 +94,10 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
   if (!ctx) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const isLight = () => document.documentElement.dataset.theme === 'light';
+  const isPaused = () => reduced.matches || document.documentElement.dataset.fx === 'off';
   let W = 0, H = 0, D = 1, last = 0, raf = 0, visible = true;
-  let px = 0, py = 0, tx = 0, ty = 0, scrollFrac = 0, tScroll = 0;
-  let sparks = [], shapes = [], streaks = [], pulses = [], towers = [], stars = [], cars = [], exhaust = [];
+  let px = 0, py = 0, tx = 0, ty = 0, scrollFrac = 0, tScroll = 0, nitro = 0, lastScrollY = 0;
+  let sparks = [], shapes = [], streaks = [], pulses = [], towers = [], stars = [], cars = [], exhaust = [], drones = [];
 
   function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -172,6 +173,12 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
       { x: W * 0.42, dir: -1, speed: 265, scale: 0.64, laneY: -7, col: '168,110,255', trail: '120,232,190', hero: false }
     ];
     exhaust = [];
+
+    drones = [
+      { x: W * 0.18, y: H * 0.17, dir: 1, speed: 52, size: 11, ph: 0.4, col: '120,232,190' },
+      { x: W * 0.82, y: H * 0.25, dir: -1, speed: 68, size: 9, ph: 2.1, col: '140,157,255' },
+      { x: W * 0.55, y: H * 0.12, dir: 1, speed: 40, size: 7.5, ph: 4.3, col: '168,110,255' }
+    ];
   }
 
   function resize() {
@@ -299,6 +306,49 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
       ctx.stroke();
     }
     ctx.restore();
+
+    // Distant sky traffic / cyber-drones with blinking strobes
+    for (const d of drones) {
+      const dx = d.x + px * 10;
+      const dy = d.y + Math.sin(time * 0.0016 + d.ph) * 8 + py * 6;
+      const dCol = light ? '8,121,91' : d.col;
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.scale(d.dir, 1);
+
+      // Subtle thruster trail
+      const tr = ctx.createLinearGradient(-d.size * 0.5, 0, -d.size * 4.5, 0);
+      tr.addColorStop(0, `rgba(${dCol},0.55)`);
+      tr.addColorStop(1, `rgba(${dCol},0)`);
+      ctx.strokeStyle = tr;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-d.size * 0.5, 0);
+      ctx.lineTo(-d.size * 4.5, 0);
+      ctx.stroke();
+
+      // Hover-craft chevron silhouette
+      ctx.fillStyle = light ? '#1c3548' : '#0b1628';
+      ctx.strokeStyle = `rgba(${dCol},0.75)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(d.size, 0);
+      ctx.lineTo(-d.size * 0.6, -d.size * 0.38);
+      ctx.lineTo(-d.size * 0.35, 0);
+      ctx.lineTo(-d.size * 0.6, d.size * 0.38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Blinking navigation strobe
+      if (Math.sin(time * 0.008 + d.ph * 3) > 0.25) {
+        ctx.fillStyle = light ? 'rgba(220,38,38,0.9)' : 'rgba(255,95,155,0.95)';
+        ctx.beginPath();
+        ctx.arc(-d.size * 0.4, -d.size * 0.22, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function drawSkyline(time, horizon) {
@@ -545,11 +595,17 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
 
   function updateAndDrawParticles(dt, time) {
     const light = isLight();
-    if (!reduced.matches) {
+    if (!isPaused()) {
       px += (tx - px) * Math.min(1, dt * 4.5);
       py += (ty - py) * Math.min(1, dt * 4.5);
       scrollFrac += (tScroll - scrollFrac) * Math.min(1, dt * 5);
+      nitro = Math.max(0, nitro - dt * 0.72);
 
+      for (const d of drones) {
+        d.x += d.dir * d.speed * dt;
+        if (d.dir > 0 && d.x > W + 80) d.x = -80;
+        if (d.dir < 0 && d.x < -80) d.x = W + 80;
+      }
       for (const s of shapes) {
         s.rx += s.vrx * dt;
         s.ry += s.vry * dt;
@@ -586,7 +642,7 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
 
     // Rising neon gaming sparks / pixel data bits
     for (const sp of sparks) {
-      if (!reduced.matches) {
+      if (!isPaused()) {
         sp.y += sp.vy * sp.z * dt;
         sp.x += (sp.vx + Math.sin(time * 0.0012 + sp.phase) * 14) * dt * sp.z;
         if (sp.y < -16) {
@@ -675,16 +731,33 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
     ctx.fillRect(w * 0.4, -4 * s, beamLen * 0.8, 10 * s);
 
     // Neon tail-light speed streak
-    const trailLen = (car.hero ? 165 : 105) * s;
+    const trailLen = (car.hero ? (165 + nitro * 150) : 105) * s;
     const tail = ctx.createLinearGradient(-w * 0.46, -h * 0.42, -w * 0.46 - trailLen, -h * 0.42);
     tail.addColorStop(0, `rgba(${car.trail},${car.hero ? 0.90 : 0.62})`);
     tail.addColorStop(1, `rgba(${car.trail},0)`);
     ctx.strokeStyle = tail;
-    ctx.lineWidth = 2.6 * s;
+    ctx.lineWidth = (car.hero ? 2.6 + nitro * 1.4 : 2.6) * s;
     ctx.beginPath();
     ctx.moveTo(-w * 0.46, -h * 0.44);
     ctx.lineTo(-w * 0.46 - trailLen, -h * 0.44);
     ctx.stroke();
+
+    // Nitro afterburner flame cone on hero car
+    if (car.hero && nitro > 0.04) {
+      const flameLen = (48 + nitro * 68) * s;
+      const flame = ctx.createLinearGradient(-w * 0.48, -h * 0.28, -w * 0.48 - flameLen, -h * 0.28);
+      flame.addColorStop(0, `rgba(220,255,250,${0.95 * nitro})`);
+      flame.addColorStop(0.35, `rgba(${accent},${0.80 * nitro})`);
+      flame.addColorStop(0.75, `rgba(${car.trail},${0.45 * nitro})`);
+      flame.addColorStop(1, 'rgba(255,77,141,0)');
+      ctx.fillStyle = flame;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.47, -h * 0.38);
+      ctx.lineTo(-w * 0.47 - flameLen, -h * 0.28);
+      ctx.lineTo(-w * 0.47, -h * 0.16);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Neon underglow on the bridge road
     const under = ctx.createRadialGradient(0, 0, 2 * s, 0, 0, w * 0.65);
@@ -784,13 +857,37 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
     const towerTopY = bridgeY - Math.min(185, H * 0.23);
     const towerXs = [W * 0.22 + px * 22, W * 0.78 + px * 22];
 
-    // Bridge under-deck glow onto the grid canyon
-    const underGlow = ctx.createLinearGradient(0, bridgeY + deckH, 0, bridgeY + deckH + 85);
+    // Shimmering cyber-river / water reflections under the bridge
+    const waterTop = bridgeY + deckH;
+    const waterH = Math.min(125, Math.max(48, (H - waterTop) * 0.48));
+    const waterBand = ctx.createLinearGradient(0, waterTop, 0, waterTop + waterH);
+    waterBand.addColorStop(0, light ? 'rgba(14,116,144,0.16)' : 'rgba(6,16,34,0.68)');
+    waterBand.addColorStop(0.55, light ? 'rgba(8,121,91,0.08)' : 'rgba(12,28,54,0.36)');
+    waterBand.addColorStop(1, 'rgba(6,16,34,0)');
+    ctx.fillStyle = waterBand;
+    ctx.fillRect(0, waterTop, W, waterH);
+
+    // Bridge under-deck glow onto the water/grid canyon
+    const underGlow = ctx.createLinearGradient(0, waterTop, 0, waterTop + 85);
     underGlow.addColorStop(0, light ? 'rgba(8,121,91,0.18)' : 'rgba(120,232,190,0.22)');
     underGlow.addColorStop(0.5, light ? 'rgba(14,165,233,0.10)' : 'rgba(140,157,255,0.10)');
     underGlow.addColorStop(1, 'rgba(120,232,190,0)');
     ctx.fillStyle = underGlow;
-    ctx.fillRect(0, bridgeY + deckH, W, 85);
+    ctx.fillRect(0, waterTop, W, 85);
+
+    // Animated horizontal water shimmer ripples
+    ctx.strokeStyle = light ? 'rgba(8,121,91,0.18)' : 'rgba(120,232,190,0.16)';
+    ctx.lineWidth = 1;
+    for (let r = 0; r < 7; r++) {
+      const ryPos = waterTop + 8 + (r / 7) * (waterH * 0.85);
+      const rOff = Math.sin(time * 0.002 + r * 1.7) * 18;
+      ctx.beginPath();
+      for (let rxPos = -40 + rOff; rxPos < W + 40; rxPos += 95) {
+        ctx.moveTo(rxPos, ryPos);
+        ctx.lineTo(rxPos + 38 - r * 3, ryPos);
+      }
+      ctx.stroke();
+    }
 
     // Cable-stayed bridge towers, searchlights, piers & suspension cables
     for (let t = 0; t < towerXs.length; t++) {
@@ -931,6 +1028,17 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
       ctx.beginPath();
       ctx.arc(bulbX, bulbY, 22 * baseScale, 0, Math.PI * 2);
       ctx.fill();
+
+      // Streetlamp reflection streak on water below bridge
+      const lRef = ctx.createLinearGradient(bulbX, waterTop, bulbX, waterTop + waterH * 0.62);
+      lRef.addColorStop(0, light ? 'rgba(8,121,91,0.22)' : 'rgba(120,232,190,0.24)');
+      lRef.addColorStop(1, 'rgba(120,232,190,0)');
+      ctx.strokeStyle = lRef;
+      ctx.lineWidth = 3 * baseScale;
+      ctx.beginPath();
+      ctx.moveTo(bulbX + Math.sin(time * 0.004 + lx) * 2, waterTop + 2);
+      ctx.lineTo(bulbX + Math.sin(time * 0.004 + lx + 1) * 4, waterTop + waterH * 0.62);
+      ctx.stroke();
     }
 
     // Bridge top & bottom neon rails + dashed road lane
@@ -959,19 +1067,20 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
     ctx.restore();
 
     // Update car positions & emit exhaust sparks
-    if (!reduced.matches) {
+    if (!isPaused()) {
       for (const car of cars) {
-        const boost = car.hero ? (1 + 0.14 * Math.sin(time * 0.0016)) : 1;
+        const boost = car.hero ? (1 + 0.14 * Math.sin(time * 0.0016) + nitro * 1.15) : 1;
         car.x += car.dir * car.speed * boost * dt;
         const margin = 260 * baseScale;
         if (car.dir > 0 && car.x > W + margin) car.x = -margin;
         if (car.dir < 0 && car.x < -margin) car.x = W + margin;
 
-        if (car.hero && Math.random() < 0.65) {
+        const spawnChance = car.hero ? (nitro > 0.1 ? 0.95 : 0.65) : 0;
+        if (car.hero && Math.random() < spawnChance) {
           exhaust.push({
             x: car.x - car.dir * 44 * car.scale * baseScale,
             y: roadY + car.laneY * baseScale - 4 * baseScale + rand(-2, 2),
-            vx: -car.dir * rand(35, 85),
+            vx: -car.dir * rand(35 + nitro * 85, 85 + nitro * 140),
             vy: rand(-22, -4),
             life: 1,
             col: Math.random() > 0.4 ? car.col : car.trail
@@ -985,6 +1094,24 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
         e.life -= dt * 2.2;
         if (e.life <= 0) exhaust.splice(i, 1);
       }
+    }
+
+    // Car reflections on water below the bridge
+    for (const car of cars) {
+      const refCol = light ? '8,121,91' : car.col;
+      const rw = 82 * car.scale * baseScale;
+      const refH = waterH * (car.hero ? 0.72 : 0.45);
+      const rg = ctx.createLinearGradient(car.x, waterTop, car.x, waterTop + refH);
+      rg.addColorStop(0, `rgba(${refCol},${car.hero ? 0.34 : 0.18})`);
+      rg.addColorStop(1, `rgba(${refCol},0)`);
+      ctx.fillStyle = rg;
+      ctx.fillRect(car.x - rw * 0.5, waterTop + 2, rw, refH);
+
+      const tg = ctx.createLinearGradient(car.x - car.dir * rw * 0.5, waterTop, car.x - car.dir * rw * 0.5, waterTop + refH * 0.75);
+      tg.addColorStop(0, `rgba(${car.trail},${car.hero ? 0.30 : 0.16})`);
+      tg.addColorStop(1, `rgba(${car.trail},0)`);
+      ctx.fillStyle = tg;
+      ctx.fillRect(car.x - car.dir * rw * 0.65 - 12, waterTop + 2, 24, refH * 0.75);
     }
 
     // Draw far-lane cars first, then foreground cars
@@ -1020,11 +1147,11 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
 
   function frame(ts) {
     raf = 0;
-    if (document.hidden || !visible) return;
+    if (document.hidden || !visible || isPaused()) return;
     const dt = last ? Math.min((ts - last) / 1000, 0.05) : 0;
     last = ts;
-    render(ts, reduced.matches ? 0 : dt);
-    if (!reduced.matches) raf = requestAnimationFrame(frame);
+    render(ts, dt);
+    raf = requestAnimationFrame(frame);
   }
 
   function sync() {
@@ -1032,23 +1159,31 @@ document.querySelectorAll('.resume-button').forEach(b=>b.addEventListener('click
     raf = 0;
     last = 0;
     draw(0, true);
-    if (!reduced.matches && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!isPaused() && visible && !document.hidden) raf = requestAnimationFrame(frame);
   }
 
   addEventListener('pointermove', e => {
     tx = (e.clientX / Math.max(1, W) - 0.5) * 2;
     ty = (e.clientY / Math.max(1, H) - 0.5) * 2;
   }, { passive: true });
+  addEventListener('pointerdown', e => {
+    if (!e.target || !e.target.closest || !e.target.closest('a,button,input,summary,.cmd-box')) nitro = 1;
+  }, { passive: true });
+  addEventListener('portfolio-turbo', () => { nitro = 1; });
+  addEventListener('portfolio-fx', sync);
   addEventListener('scroll', () => {
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - H);
     tScroll = Math.min(1, Math.max(0, scrollY / maxScroll));
+    const delta = Math.abs(scrollY - lastScrollY);
+    lastScrollY = scrollY;
+    if (delta > 28) nitro = Math.max(nitro, Math.min(0.95, delta / 120));
   }, { passive: true });
   addEventListener('resize', resize, { passive: true });
   document.addEventListener('visibilitychange', sync);
   reduced.addEventListener('change', sync);
   new MutationObserver(() => {
-    if (reduced.matches) draw(0, true);
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    if (isPaused()) draw(0, true);
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-fx'] });
   resize();
   sync();
 })();
