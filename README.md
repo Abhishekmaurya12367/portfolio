@@ -1,0 +1,1 @@
+Open index.html in a browser or serve the folder with python -m http.server 8000. All code is embedded. Six projects; animated ice background; coding profile links from resume. Review personal contact details before publishing.
